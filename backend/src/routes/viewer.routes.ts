@@ -1,4 +1,5 @@
-import { ContractStatus, Prisma, Role } from '@prisma/client';
+import { ContractStatus, IframeType, Prisma, Role } from '@prisma/client';
+import { appProxyEnabled, appProxyEnterUrl } from '../utils/appProxy';
 import { Router } from 'express';
 import { prisma } from '../lib/prisma';
 import { authenticate } from '../middlewares/auth';
@@ -80,6 +81,14 @@ viewerRoutes.get(
     // no src do iframe; ela so aparece no header Location deste redirect
     // (necessario para o painel "Publicar na web" renderizar).
     res.removeHeader('X-Frame-Options');
+
+    // Aplicacao sem "nova aba": o endereco real nem aparece no redirect. O
+    // iframe segue para o proxy (utils/appProxy.ts), que busca a aplicacao
+    // no servidor. Proxy desligado (APP_PROXY_BASE vazio): comportamento antigo.
+    if (appProxyEnabled && iframe.type === IframeType.APLICACAO && !iframe.allowNewTab) {
+      res.redirect(302, appProxyEnterUrl(iframe.id, token));
+      return;
+    }
     res.redirect(302, iframe.powerBiUrl);
   }),
 );

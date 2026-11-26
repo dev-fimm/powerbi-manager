@@ -40,6 +40,19 @@ export const env = {
   corsOrigin: process.env.CORS_ORIGIN ?? '*',
 
   /**
+   * Proxy das aplicacoes externas (utils/appProxy.ts). Vazio = desligado e a
+   * rota de embed volta a redirecionar para o endereco real.
+   * Formato: http://apps.localhost:3334 ou https://apps.empresa.com.br. Cada
+   * aplicacao e servida em <id-do-iframe>.<host>, entao em producao precisa de
+   * DNS e certificado wildcard (*.apps.empresa.com.br) apontando para este
+   * processo. Precisa ser de OUTRA origem que o front (senao o iframe com
+   * allow-same-origin leria o JWT da sessao).
+   */
+  appProxyBase: (process.env.APP_PROXY_BASE ?? '').trim().replace(/\/+$/, ''),
+  /** Porta onde o proxy escuta. Padrao: a porta da APP_PROXY_BASE. */
+  appProxyPort: process.env.APP_PROXY_PORT ? Number(process.env.APP_PROXY_PORT) : undefined,
+
+  /**
    * Retencao dos logs de auditoria, em dias. Registros mais antigos que isso
    * sao apagados por um job diario (utils/auditRetention.ts).
    *
