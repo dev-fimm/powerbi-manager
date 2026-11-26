@@ -211,7 +211,17 @@ export function ViewerPage() {
                      storage/cookies proprios - e seguro aqui porque o documento
                      final e app.powerbi.com, uma origem diferente da nossa, e
                      portanto nao alcanca o DOM da aplicacao. */
-                  sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms allow-downloads"
+                  /* Aplicacao com a nova aba desmarcada: sem allow-popups o
+                     navegador ignora Ctrl+clique e target=_blank dentro do card,
+                     que abririam o endereco real numa aba. Marcada, o admin ja
+                     liberou abrir fora do card, entao o sandbox fica como o do
+                     Power BI. Pop-ups legitimos do sistema (login em janela,
+                     impressao) exigem marcar a checkbox. */
+                  sandbox={
+                    isApp && !iframe.allow_new_tab
+                      ? 'allow-scripts allow-same-origin allow-forms allow-downloads'
+                      : 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms allow-downloads'
+                  }
                 />
               </article>
               );
