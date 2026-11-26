@@ -3,7 +3,7 @@ import type { Duplex } from 'node:stream';
 import httpProxy from 'http-proxy';
 import jwt from 'jsonwebtoken';
 import { IframeType } from '@prisma/client';
-import { env } from '../config/env';
+import { env, isProduction } from '../config/env';
 import { prisma } from '../lib/prisma';
 import { verifyEmbedToken } from './embed';
 
@@ -325,7 +325,15 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
 
 export function startAppProxy(): http.Server | null {
   if (!base) return null;
-  const port = env.appProxyPort ?? (Number(base.port) || (base.protocol === 'https:' ? 443 : 80));
+  if (isProduction && /(^|\.)localhost$/i.test(base.hostname)) {
+    // eslint-disable-next-line no-console
+    console.warn(
+      `[proxy] ATENCAO: APP_PROXY_BASE (${env.appProxyBase}) usa "localhost": o navegador de cada ` +
+        'usuario abriria a propria maquina dele, nao este servidor. Use o dominio real ' +
+        '(com DNS e certificado wildcard) ou deixe a variavel vazia.',
+    );
+  }
+  const port = env.appProxyPort ??(Number(base.port) || (base.protocol === 'https:' ? 443 : 80));
   const server = http.createServer((req, res) => {
     handle(req, res).catch(() => deny(res, 500, 'Erro interno.'));
   });
