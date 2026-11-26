@@ -484,7 +484,11 @@ export function IframesPage() {
             /* Nao vaza a URL desta tela para o Power BI. */
             referrerPolicy="no-referrer"
             /* Mesmo confinamento do viewer - ver comentario em ViewerPage.tsx. */
-            sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms allow-downloads"
+            sandbox={
+              preview.type === 'APLICACAO' && !preview.allow_new_tab
+                ? 'allow-scripts allow-same-origin allow-forms allow-downloads'
+                : 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms allow-downloads'
+            }
           />
         )}
       </Modal>
