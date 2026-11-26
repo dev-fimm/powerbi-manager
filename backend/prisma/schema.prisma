@@ -79,10 +79,24 @@ model Contract {
   @@map("contracts")
 }
 
+// Natureza do conteudo de um iframe. POWER_BI exige URL publica do Power BI;
+// APLICACAO aceita qualquer URL https (sistemas internos) e so pode ser
+// cadastrada/alterada por ADMIN e DESENVOLVEDOR.
+enum IframeType {
+  POWER_BI
+  APLICACAO
+}
+
 model Iframe {
   id          String   @id @default(uuid()) @db.Uuid
   title       String
+  type        IframeType @default(POWER_BI)
+  // O nome da coluna ficou como power_bi_url para nao quebrar a API; com
+  // type = APLICACAO ela guarda a URL da aplicacao.
   powerBiUrl  String   @map("power_bi_url")
+  // So vale para APLICACAO: mostra o botao "Abrir em nova aba" na tela Paineis.
+  // Desligado por padrao - algumas aplicacoes nao podem ter o link exposto.
+  allowNewTab Boolean  @default(false) @map("allow_new_tab")
   description String?  @db.Text
   contractId  String   @map("contract_id") @db.Uuid
   isActive    Boolean  @default(true) @map("is_active")

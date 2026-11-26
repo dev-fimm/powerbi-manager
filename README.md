@@ -23,6 +23,7 @@ Sistema web para gerenciar **usuários**, **contratos** e os **iframes públicos
 - [Regras de negócio](#regras-de-negócio)
 - [Perfis de acesso](#perfis-de-acesso)
 - [Controle de acesso avançado](#controle-de-acesso-avançado)
+- [Aplicações externas](#aplicações-externas)
 - [Segurança do embed](#segurança-do-embed)
 - [Auditoria (logs)](#auditoria-logs)
 - [Endpoints da API](#endpoints-da-api)
@@ -246,7 +247,9 @@ Definida em [`backend/src/utils/password.ts`](backend/src/utils/password.ts) e e
 1. **Autenticação obrigatória** — todas as rotas exigem JWT válido, exceto `POST /api/auth/login`.
 2. **Controle por perfil** — ADMIN, DESENVOLVEDOR, GESTOR e VISUALIZADOR (detalhado abaixo).
 3. **Iframe sempre pertence a um contrato** — `contract_id` é obrigatório; não existe iframe órfão.
-4. **Validação da URL do Power BI** — só são aceitas URLs `https://app.powerbi.com/view` ou `https://app.powerbi.com/reportEmbed`. A validação usa o parser de URL (protocolo + host exatos), então tentativas como `https://app.powerbi.com.dominio-falso.com/view` são rejeitadas.
+4. **Validação da URL por tipo de iframe** — todo iframe tem um `type`:
+   - `POWER_BI` (padrão): só são aceitas URLs `https://app.powerbi.com/view` ou `https://app.powerbi.com/reportEmbed`. A validação usa o parser de URL (protocolo + host exatos), então tentativas como `https://app.powerbi.com.dominio-falso.com/view` são rejeitadas.
+   - `APLICACAO`: sistema externo com qualquer URL `https` — ver [Aplicações externas](#aplicações-externas).
 5. **Iframe inativo não aparece** — `is_active = false` some da listagem pública e da tela Paineis.
 6. **Contrato encerrado bloqueia a tela Paineis** — com `status = ENCERRADO`, nenhum painel do contrato é exibido, mesmo com `is_active = true`.
 7. **Cascade delete** — excluir um contrato remove seus iframes e as associações de usuário; excluir um usuário remove apenas as associações, **nunca** os contratos.
@@ -380,9 +383,9 @@ Todas as rotas usam o prefixo `/api` e exigem o header `Authorization: Bearer <t
 |---|---|---|
 | GET | `/api/iframes` (filtros: `?contract_id=`, `?is_active=`, `?search=`) | autenticado |
 | GET | `/api/iframes/:id` | autenticado com acesso |
-| POST | `/api/iframes` | ADMIN, GESTOR |
-| PUT | `/api/iframes/:id` | ADMIN, GESTOR |
-| DELETE | `/api/iframes/:id` | ADMIN, GESTOR |
+| POST | `/api/iframes` | ADMIN, DESENVOLVEDOR, GESTOR (`type: "APLICACAO"` só ADMIN/DESENVOLVEDOR) |
+| PUT | `/api/iframes/:id` | ADMIN, DESENVOLVEDOR, GESTOR (aplicações só ADMIN/DESENVOLVEDOR) |
+| DELETE | `/api/iframes/:id` | ADMIN, DESENVOLVEDOR, GESTOR (aplicações só ADMIN/DESENVOLVEDOR) |
 
 ### Viewer (tela "Paineis")
 | Método | Rota | Acesso |
@@ -425,6 +428,21 @@ curl -X POST http://localhost:3333/api/iframes \
 ```
 
 Respostas de erro seguem o formato `{ "message": "...", "errors": [{ "field": "...", "message": "..." }] }`, consumido pelos toasts do frontend.
+
+---
+
+## Aplicações externas
+
+Além dos painéis do Power BI, a tela **Iframes** cadastra sistemas internos da empresa. No modal, o campo **Tipo** escolhe entre `Power BI` e `Aplicação (sistema externo)`.
+
+- **Validação:** `type = APLICACAO` aceita qualquer URL `http` ou `https` (sem usuário/senha embutidos). Com `http`, se o Gestor de Painéis for acessado por `https`, o navegador bloqueia o conteúdo dentro do card (conteúdo misto) e só o botão **Abrir em nova aba** funciona. URLs que apontem para este próprio sistema (front ou API) são recusadas: o iframe roda com `allow-scripts` + `allow-same-origin`, e um documento da mesma origem leria o JWT da sessão.
+- **Quem cadastra:** só **ADMIN** e **DESENVOLVEDOR** criam, editam, ativam/desativam ou excluem aplicações. O **GESTOR** continua gerindo apenas Power BI (o campo Tipo nem aparece para ele).
+- **Quem vê:** as mesmas regras dos painéis — GESTOR pelos contratos, VISUALIZADOR por liberação individual em Permissões → Acesso aos Paineis.
+- **Tela Paineis:** a aplicação aparece na mesma lista, com o selo **Aplicação**, embutida no card. O botão **Abrir em nova aba** só existe se a aplicação tiver a checkbox **Permitir abrir em nova aba** marcada (campo `allow_new_tab`, **desmarcado por padrão**, inclusive nas aplicações já existentes). O botão passa pela rota de embed (com token), então a permissão é conferida e o acesso entra no Monitoramento. A mudança da checkbox é registrada nos logs de auditoria.
+- **O que a checkbox protege (e o que não):** ela só esconde o botão. Quem copiar a URL de embed do iframe e abri-la numa aba ainda chega à aplicação, e o link real aparece no redirect (aba Rede do DevTools). Para uma aplicação que não pode ter o link exposto de forma alguma seria preciso um proxy na API, que não existe.
+- **URL oculta na API:** `power_bi_url` vem `null` para quem não deve ver o link — **VISUALIZADOR** (qualquer tipo) e **GESTOR** (só nas aplicações). ADMIN e DESENVOLVEDOR veem tudo. Nesses casos a tela Iframes mostra "URL oculta para o seu perfil" e esconde o botão Preview.
+- **Limitações do navegador:** muitos sistemas bloqueiam exibição em iframe (`X-Frame-Options` / `frame-ancestors`) — o card fica em branco, e não há como detectar isso de forma confiável. Com a nova aba desligada, o usuário não tem saída nesses casos: a solução é do lado do sistema externo (liberar o embed) ou ligar a nova aba. Sistemas com login próprio também podem não manter a sessão dentro do iframe (cookies de terceiros bloqueados).
+- **Compatibilidade:** a coluna e o campo da API continuam se chamando `power_bi_url`; com `APLICACAO` eles guardam a URL da aplicação. Iframes já existentes viram `POWER_BI` pela migração.
 
 ---
 

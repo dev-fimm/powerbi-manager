@@ -28,10 +28,20 @@ export interface Contract {
   users_count?: number;
 }
 
+/** POWER_BI: link publico do Power BI. APLICACAO: sistema externo com URL https livre. */
+export type IframeType = 'POWER_BI' | 'APLICACAO';
+
 export interface Iframe {
   id: string;
   title: string;
-  power_bi_url: string;
+  type: IframeType;
+  /**
+   * Com type = APLICACAO guarda a URL da aplicacao (nome mantido por
+   * compatibilidade com a API). null quando o seu perfil nao pode ver o link.
+   */
+  power_bi_url: string | null;
+  /** So aplicacoes: exibe o botao "Abrir em nova aba" na tela Paineis. */
+  allow_new_tab: boolean;
   description: string | null;
   contract_id: string;
   is_active: boolean;
@@ -81,6 +91,9 @@ export interface Paginated<T> {
 export interface ViewerIframe {
   id: string;
   title: string;
+  type: IframeType;
+  /** Mostra o botao "Abrir em nova aba" (so aplicacoes). */
+  allow_new_tab: boolean;
   description: string | null;
   contract_id: string;
   is_active: boolean;

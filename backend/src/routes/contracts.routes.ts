@@ -82,7 +82,7 @@ contractRoutes.get(
       include: { _count: { select: await countSelectForUser(req.user!) } },
     });
 
-    res.json(contracts.map(serializeContract));
+    res.json(contracts.map((c) => serializeContract(c, req.user!.role)));
   }),
 );
 
@@ -99,7 +99,7 @@ contractRoutes.get(
     });
     if (!contract) throw new NotFoundError('Contrato nao encontrado.');
 
-    res.json(serializeContract(contract));
+    res.json(serializeContract(contract, req.user!.role));
   }),
 );
 
@@ -136,7 +136,7 @@ contractRoutes.post(
       description: `Contrato "${contract.name}" (${contract.clientName}) criado.`,
     });
 
-    res.status(201).json(serializeContract(contract));
+    res.status(201).json(serializeContract(contract, req.user!.role));
   }),
 );
 
@@ -175,7 +175,7 @@ contractRoutes.put(
       description: `Contrato "${contract.name}" atualizado.`,
     });
 
-    res.json(serializeContract(contract));
+    res.json(serializeContract(contract, req.user!.role));
   }),
 );
 
@@ -227,6 +227,6 @@ contractRoutes.get(
       orderBy: { createdAt: 'asc' },
     });
 
-    res.json(iframes.map(serializeIframe));
+    res.json(iframes.map((i) => serializeIframe(i, req.user!.role)));
   }),
 );

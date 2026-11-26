@@ -1,0 +1,55 @@
+# ============================================================
+# Ambiente local completo: PostgreSQL + API + Frontend (nginx)
+#
+#   docker compose up -d --build
+#   docker compose exec powerbi_backend npm run seed   # so na primeira vez
+#
+# Frontend: http://localhost:8080   |   API: http://localhost:3333/api/health
+# ============================================================
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: powerbi_postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: powerbi_manager
+    ports:
+      - "5434:5432" # mesma porta do backend/.env.example, para rodar o backend fora do Docker se quiser
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d powerbi_manager"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # O nome do servico e o host que o nginx.conf do frontend espera.
+  powerbi_backend:
+    build: ./backend
+    container_name: powerbi_backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/powerbi_manager?schema=public
+      JWT_SECRET: ${JWT_SECRET:-segredo-local-de-homologacao-troque-se-expor-na-rede}
+      JWT_EXPIRES_IN: 8h
+      PORT: 3333
+      CORS_ORIGIN: http://localhost:8080
+    ports:
+      - "3333:3333"
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: /api # mesma origem; o nginx faz proxy para powerbi_backend
+    container_name: powerbi_frontend
+    depends_on:
+      - powerbi_backend
+    ports:
+      - "8080:80"
+
+volumes:
+  pgdata:

@@ -87,6 +87,15 @@ export function RoleBadge({ role }: { role: Role }) {
   );
 }
 
+/** Selo que marca um iframe do tipo "Aplicacao" (sistema externo, nao Power BI). */
+export function AppBadge() {
+  return (
+    <span className="inline-flex items-center rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700 ring-1 ring-inset ring-indigo-600/20">
+      Aplicacao
+    </span>
+  );
+}
+
 export function ActiveBadge({ active }: { active: boolean }) {
   return (
     <span

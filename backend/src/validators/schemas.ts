@@ -1,7 +1,7 @@
-import { ContractStatus, Role } from '@prisma/client';
+import { ContractStatus, IframeType, Role } from '@prisma/client';
 import { z } from 'zod';
+import { validateIframeUrl } from '../utils/iframeUrl';
 import { checkPasswordPolicy } from '../utils/password';
-import { POWER_BI_URL_ERROR, isValidPowerBiUrl } from '../utils/powerbi';
 
 export const uuidParam = z.object({
   id: z.string().uuid('Identificador invalido.'),
@@ -36,13 +36,6 @@ function refinePasswordAgainstIdentity<
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: issue.message, path: ['password'] });
   }
 }
-
-/** Campo reutilizavel com a validacao da URL publica do Power BI (regra 4). */
-const powerBiUrlField = z
-  .string()
-  .trim()
-  .min(1, 'A URL do Power BI e obrigatoria.')
-  .refine(isValidPowerBiUrl, POWER_BI_URL_ERROR);
 
 /** Aceita "2026-01-31" ou ISO completo e converte para Date. */
 const dateField = z
@@ -155,22 +148,48 @@ export const listContractsQuerySchema = z.object({
 });
 
 // ---------------------------------------------------------------- iframes
-export const createIframeSchema = z.object({
-  title: z.string().trim().min(2, 'O titulo e obrigatorio.'),
-  power_bi_url: powerBiUrlField,
-  description: z.string().trim().optional().nullable(),
-  // Regra 3: iframe SEMPRE pertence a um contrato.
-  contract_id: z.string().uuid('Selecione um contrato valido.'),
-  is_active: z.boolean().default(true),
-});
+/**
+ * A URL e validada conforme o tipo (Power BI estrito, aplicacao = qualquer
+ * https). Na edicao, tipo e URL sao opcionais e podem chegar separados; o que
+ * o schema nao enxerga (so um dos dois no payload) e conferido na rota contra
+ * o registro atual.
+ */
+export const createIframeSchema = z
+  .object({
+    title: z.string().trim().min(2, 'O titulo e obrigatorio.'),
+    type: z.nativeEnum(IframeType).default(IframeType.POWER_BI),
+    power_bi_url: z.string().trim().min(1, 'A URL e obrigatoria.'),
+    // Botao "Abrir em nova aba" (so aplicacoes). Desligado por padrao.
+    allow_new_tab: z.boolean().default(false),
+    description: z.string().trim().optional().nullable(),
+    // Regra 3: iframe SEMPRE pertence a um contrato.
+    contract_id: z.string().uuid('Selecione um contrato valido.'),
+    is_active: z.boolean().default(true),
+  })
+  .superRefine((data, ctx) => {
+    const error = validateIframeUrl(data.type, data.power_bi_url);
+    if (error) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: error, path: ['power_bi_url'] });
+    }
+  });
 
-export const updateIframeSchema = z.object({
-  title: z.string().trim().min(2).optional(),
-  power_bi_url: powerBiUrlField.optional(),
-  description: z.string().trim().optional().nullable(),
-  contract_id: z.string().uuid().optional(),
-  is_active: z.boolean().optional(),
-});
+export const updateIframeSchema = z
+  .object({
+    title: z.string().trim().min(2).optional(),
+    type: z.nativeEnum(IframeType).optional(),
+    power_bi_url: z.string().trim().min(1, 'A URL e obrigatoria.').optional(),
+    allow_new_tab: z.boolean().optional(),
+    description: z.string().trim().optional().nullable(),
+    contract_id: z.string().uuid().optional(),
+    is_active: z.boolean().optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.type === undefined || data.power_bi_url === undefined) return;
+    const error = validateIframeUrl(data.type, data.power_bi_url);
+    if (error) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: error, path: ['power_bi_url'] });
+    }
+  });
 
 // ---------------------------------------------------------------- logs
 /** Corpo enviado pelo front a cada navegacao de tela (page view). */

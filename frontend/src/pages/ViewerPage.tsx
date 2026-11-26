@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button } from '../components/ui/Button';
-import { PageHeader, StatusBadge } from '../components/ui/Card';
+import { AppBadge, PageHeader, StatusBadge } from '../components/ui/Card';
 import { useToast } from '../contexts/ToastContext';
 import { API_BASE_URL, ApiError, api } from '../lib/api';
 import { formatDate } from '../lib/format';
@@ -144,27 +144,56 @@ export function ViewerPage() {
           )}
 
           <div className="space-y-6">
-            {data.iframes.map((iframe) => (
+            {data.iframes.map((iframe) => {
+              // O src aponta para a rota de embed da nossa API, que valida o
+              // token e redireciona para a URL real. Essa URL (Power BI ou
+              // aplicacao) NAO trafega para o cliente (nem no JSON, nem no src).
+              const embedUrl = `${API_BASE_URL}/viewer/iframes/${iframe.id}/embed?t=${encodeURIComponent(iframe.embed_token)}`;
+              const isApp = iframe.type === 'APLICACAO';
+              // O admin decide por aplicacao se o link pode ser aberto fora
+              // do card (algumas nao podem ter o endereco exposto).
+              const showNewTab = isApp && iframe.allow_new_tab;
+
+              return (
               <article
                 key={iframe.id}
                 className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"
               >
                 {/* Titulo e descricao acima do iframe */}
-                <header className="border-b border-slate-200 px-5 py-4">
-                  <h2 className="font-semibold text-slate-900">{iframe.title}</h2>
-                  {iframe.description && (
-                    <p className="mt-1 text-sm leading-relaxed text-slate-500">
-                      {iframe.description}
-                    </p>
+                <header className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="font-semibold text-slate-900">{iframe.title}</h2>
+                      {isApp && <AppBadge />}
+                    </div>
+                    {iframe.description && (
+                      <p className="mt-1 text-sm leading-relaxed text-slate-500">
+                        {iframe.description}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Muitos sistemas bloqueiam iframe (X-Frame-Options) ou perdem o
+                      login por causa dos cookies de terceiros: o card fica em
+                      branco e nao ha como detectar isso de forma confiavel. Por
+                      isso a nova aba existe, quando o admin a permite. Passa pela
+                      rota de embed (com token) para conferir permissao e registrar
+                      o acesso. noreferrer: o token nao vaza no Referer. */}
+                  {showNewTab && (
+                    <a
+                      href={embedUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="shrink-0 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                    >
+                      Abrir em nova aba
+                    </a>
                   )}
                 </header>
 
-                {/* O src aponta para a rota de embed da nossa API, que valida o
-                    token e redireciona para o Power BI. A URL real do Power BI
-                    NAO trafega para o cliente (nem no JSON, nem no src). */}
                 <iframe
                   title={iframe.title}
-                  src={`${API_BASE_URL}/viewer/iframes/${iframe.id}/embed?t=${encodeURIComponent(iframe.embed_token)}`}
+                  src={embedUrl}
                   width="100%"
                   // Altura responsiva: ocupa 80% da altura da tela (min. 640px)
                   // para o dashboard aparecer grande, sem cortar em telas menores.
@@ -185,7 +214,8 @@ export function ViewerPage() {
                   sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms allow-downloads"
                 />
               </article>
-            ))}
+              );
+            })}
           </div>
         </>
       )}

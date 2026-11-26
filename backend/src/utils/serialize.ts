@@ -1,4 +1,12 @@
-import type { AuditLog, Contract, ContractStatus, Iframe, Role, User } from '@prisma/client';
+import type {
+  AuditLog,
+  Contract,
+  ContractStatus,
+  Iframe,
+  IframeType,
+  Role,
+  User,
+} from '@prisma/client';
 import { effectiveScreens } from './screens';
 
 /**
@@ -28,13 +36,35 @@ export interface ContractDTO {
 export interface IframeDTO {
   id: string;
   title: string;
-  power_bi_url: string;
+  type: IframeType;
+  /**
+   * Com type = APLICACAO, e a URL da aplicacao externa (nome mantido por
+   * compatibilidade). null quando o perfil de quem pede nao pode ver o link
+   * (ver canSeeIframeUrl).
+   */
+  power_bi_url: string | null;
+  /** So tem efeito em APLICACAO: exibe o botao "Abrir em nova aba". */
+  allow_new_tab: boolean;
   description: string | null;
   contract_id: string;
   is_active: boolean;
   created_at: Date;
   updated_at: Date;
   contract?: ContractDTO;
+}
+
+/**
+ * Quem pode receber a URL real de um iframe nas rotas administrativas.
+ *  - ADMIN / DESENVOLVEDOR: todas.
+ *  - GESTOR: so as de Power BI (aplicacoes externas ficam ocultas).
+ *  - VISUALIZADOR (ou perfil desconhecido): nenhuma. O viewer carrega o
+ *    painel pelo token de embed e nunca precisa do link.
+ * Sem perfil informado, o padrao e ocultar (falha fechada).
+ */
+export function canSeeIframeUrl(role: Role | undefined, type: IframeType): boolean {
+  if (role === 'ADMIN' || role === 'DESENVOLVEDOR') return true;
+  if (role === 'GESTOR') return type !== 'APLICACAO';
+  return false;
 }
 
 export interface UserDTO {
@@ -61,7 +91,12 @@ type UserWithContracts = User & {
   contracts?: { contract: Contract }[];
 };
 
-export function serializeContract(contract: ContractWithExtras): ContractDTO {
+/**
+ * `role` so importa quando o contrato traz `iframes` aninhados: e ele que
+ * decide se a URL de cada iframe sai na resposta. Omitido, a URL e ocultada.
+ * Nao use `.map(serializeContract)`: o map passaria o indice como segundo argumento.
+ */
+export function serializeContract(contract: ContractWithExtras, role?: Role): ContractDTO {
   return {
     id: contract.id,
     name: contract.name,
@@ -86,13 +121,19 @@ export function serializeContract(contract: ContractWithExtras): ContractDTO {
             : {}),
         }
       : {}),
-    ...(contract.iframes ? { iframes: contract.iframes.map(serializeIframe) } : {}),
+    ...(contract.iframes
+      ? { iframes: contract.iframes.map((i) => serializeIframe(i, role)) }
+      : {}),
   };
 }
 
 export interface ViewerIframeDTO {
   id: string;
   title: string;
+  /** Define o selo "Aplicacao" e o botao "Abrir em nova aba" na tela Paineis. */
+  type: IframeType;
+  /** Mostra o botao "Abrir em nova aba" (so aplicacoes). */
+  allow_new_tab: boolean;
   description: string | null;
   contract_id: string;
   is_active: boolean;
@@ -111,6 +152,9 @@ export function serializeViewerIframe(iframe: Iframe, embedToken: string): Viewe
   return {
     id: iframe.id,
     title: iframe.title,
+    type: iframe.type,
+    // So aplicacoes tem o botao; o campo e forcado a false nos demais tipos.
+    allow_new_tab: iframe.type === 'APLICACAO' && iframe.allowNewTab,
     description: iframe.description,
     contract_id: iframe.contractId,
     is_active: iframe.isActive,
@@ -120,11 +164,17 @@ export function serializeViewerIframe(iframe: Iframe, embedToken: string): Viewe
   };
 }
 
-export function serializeIframe(iframe: IframeWithContract): IframeDTO {
+/** `role` e obrigatorio de proposito: decide se a URL real sai na resposta. */
+export function serializeIframe(
+  iframe: IframeWithContract,
+  role: Role | undefined,
+): IframeDTO {
   return {
     id: iframe.id,
     title: iframe.title,
-    power_bi_url: iframe.powerBiUrl,
+    type: iframe.type,
+    power_bi_url: canSeeIframeUrl(role, iframe.type) ? iframe.powerBiUrl : null,
+    allow_new_tab: iframe.type === 'APLICACAO' && iframe.allowNewTab,
     description: iframe.description,
     contract_id: iframe.contractId,
     is_active: iframe.isActive,

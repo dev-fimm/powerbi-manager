@@ -117,7 +117,7 @@ viewerRoutes.get(
         },
       });
 
-      res.json(contracts.map(serializeContract));
+      res.json(contracts.map((c) => serializeContract(c)));
       return;
     }
 
@@ -144,7 +144,7 @@ viewerRoutes.get(
       },
     });
 
-    res.json(contracts.map(serializeContract));
+    res.json(contracts.map((c) => serializeContract(c)));
   }),
 );
 

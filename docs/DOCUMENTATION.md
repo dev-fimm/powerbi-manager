@@ -139,7 +139,9 @@ Enums: `Role` = `ADMIN | DESENVOLVEDOR | GESTOR | VISUALIZADOR`; `ContractStatus
 |---|---|---|
 | `id` | uuid | PK |
 | `title` | string | |
-| `power_bi_url` | string | URL do Power BI (validada; **não** é enviada ao viewer) |
+| `type` | enum | `POWER_BI` (padrão) ou `APLICACAO` (sistema externo, URL http/https livre; só ADMIN/DESENVOLVEDOR gerenciam). Também enviado ao viewer, para o selo e o botão "Abrir em nova aba" |
+| `power_bi_url` | string | URL do Power BI ou, com `type = APLICACAO`, da aplicação (validada por tipo; **não** é enviada ao viewer). Nas rotas administrativas vem `null` para VISUALIZADOR (todos os tipos) e GESTOR (aplicações) |
+| `allow_new_tab` | boolean | Só `APLICACAO`: exibe o botão "Abrir em nova aba" na tela Paineis. Padrão `false`; forçado a `false` em Power BI. Também enviado ao viewer |
 | `description` | text? | |
 | `contract_id` | uuid | FK obrigatória (todo painel pertence a um contrato) |
 | `is_active` | bool | inativo não aparece no viewer |

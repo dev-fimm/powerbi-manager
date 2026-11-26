@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Button } from '../components/ui/Button';
-import { ActiveBadge, PageHeader } from '../components/ui/Card';
+import { ActiveBadge, AppBadge, PageHeader } from '../components/ui/Card';
 import { Checkbox, Input, Select, Textarea } from '../components/ui/Field';
 import { ConfirmDialog, Modal } from '../components/ui/Modal';
 import { Table, type Column } from '../components/ui/Table';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { ApiError, api } from '../lib/api';
-import type { Contract, Iframe } from '../types';
+import type { Contract, Iframe, IframeType } from '../types';
 
 /**
  * ============================================================
@@ -31,9 +31,49 @@ export function isValidPowerBiUrl(value: string): boolean {
   }
 }
 
+/**
+ * Aplicacao externa: qualquer URL http(s), sem usuario/senha embutidos.
+ * O backend ainda recusa URLs que apontem para este proprio sistema.
+ */
+export function isValidAppUrl(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  try {
+    const url = new URL(trimmed);
+    return (
+      (url.protocol === 'https:' || url.protocol === 'http:') &&
+      Boolean(url.hostname) &&
+      !url.username &&
+      !url.password
+    );
+  } catch {
+    return false;
+  }
+}
+
+const URL_TEXT: Record<
+  IframeType,
+  { label: string; placeholder: string; error: string; hint: string }
+> = {
+  POWER_BI: {
+    label: 'URL publica do Power BI',
+    placeholder: 'https://app.powerbi.com/view?r=...',
+    error: 'A URL deve comecar com https://app.powerbi.com/view ou https://app.powerbi.com/reportEmbed',
+    hint: 'No Power BI: Arquivo → Inserir relatorio → Publicar na web (publico) e copie o link do iframe.',
+  },
+  APLICACAO: {
+    label: 'URL da aplicacao',
+    placeholder: 'https://sistema.suaempresa.com.br/...',
+    error: 'Informe um endereco http ou https completo, sem usuario e senha na URL.',
+    hint: 'Alguns sistemas bloqueiam a exibicao dentro de outra pagina e o card fica em branco. Se o link puder ser exposto, habilite "Permitir abrir em nova aba".',
+  },
+};
+
 interface FormState {
   title: string;
+  type: IframeType;
   power_bi_url: string;
+  allow_new_tab: boolean;
   description: string;
   contract_id: string;
   is_active: boolean;
@@ -41,14 +81,16 @@ interface FormState {
 
 const EMPTY_FORM: FormState = {
   title: '',
+  type: 'POWER_BI',
   power_bi_url: '',
+  allow_new_tab: false,
   description: '',
   contract_id: '',
   is_active: true,
 };
 
 export function IframesPage() {
-  const { canManage } = useAuth();
+  const { canManage, hasFullAccess } = useAuth();
   const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -68,7 +110,18 @@ export function IframesPage() {
   const [deleteLoading, setDeleteLoading] = useState(false);
 
   const urlTouched = form.power_bi_url.length > 0;
-  const urlValid = useMemo(() => isValidPowerBiUrl(form.power_bi_url), [form.power_bi_url]);
+  const urlValid = useMemo(
+    () =>
+      form.type === 'APLICACAO'
+        ? isValidAppUrl(form.power_bi_url)
+        : isValidPowerBiUrl(form.power_bi_url),
+    [form.type, form.power_bi_url],
+  );
+  const urlText = URL_TEXT[form.type];
+
+  // Aplicacoes externas aceitam URL livre, entao so ADMIN/DESENVOLVEDOR mexem
+  // nelas (o backend impoe o mesmo). O GESTOR continua gerindo os Power BI.
+  const canEditIframe = (i: Iframe) => hasFullAccess || i.type !== 'APLICACAO';
 
   useEffect(() => {
     api
@@ -105,7 +158,9 @@ export function IframesPage() {
     setEditing(iframe);
     setForm({
       title: iframe.title,
-      power_bi_url: iframe.power_bi_url,
+      type: iframe.type,
+      power_bi_url: iframe.power_bi_url ?? '',
+      allow_new_tab: iframe.allow_new_tab,
       description: iframe.description ?? '',
       contract_id: iframe.contract_id,
       is_active: iframe.is_active,
@@ -117,7 +172,11 @@ export function IframesPage() {
     event.preventDefault();
 
     if (!urlValid) {
-      toast.error('Informe uma URL publica valida do Power BI.');
+      toast.error(
+        form.type === 'APLICACAO'
+          ? 'Informe uma URL http ou https valida para a aplicacao.'
+          : 'Informe uma URL publica valida do Power BI.',
+      );
       return;
     }
     if (!form.contract_id) {
@@ -129,7 +188,9 @@ export function IframesPage() {
     try {
       const payload = {
         title: form.title,
+        type: form.type,
         power_bi_url: form.power_bi_url.trim(),
+        allow_new_tab: form.type === 'APLICACAO' && form.allow_new_tab,
         description: form.description || null,
         contract_id: form.contract_id,
         is_active: form.is_active,
@@ -184,8 +245,15 @@ export function IframesPage() {
       header: 'Painel',
       render: (i) => (
         <div className="min-w-0">
-          <p className="font-medium text-slate-800">{i.title}</p>
-          <p className="mt-0.5 max-w-md truncate font-mono text-xs text-slate-400">{i.power_bi_url}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="font-medium text-slate-800">{i.title}</p>
+            {i.type === 'APLICACAO' && <AppBadge />}
+          </div>
+          {i.power_bi_url ? (
+            <p className="mt-0.5 max-w-md truncate font-mono text-xs text-slate-400">{i.power_bi_url}</p>
+          ) : (
+            <p className="mt-0.5 text-xs italic text-slate-400">URL oculta para o seu perfil</p>
+          )}
         </div>
       ),
     },
@@ -201,10 +269,13 @@ export function IframesPage() {
       className: 'text-right',
       render: (i) => (
         <div className="flex justify-end gap-1.5">
-          <Button size="sm" variant="secondary" onClick={() => setPreview(i)}>
-            Preview
-          </Button>
-          {canManage && (
+          {/* O preview carrega a URL real; sem ela (perfil sem permissao) nao ha o que mostrar. */}
+          {i.power_bi_url && (
+            <Button size="sm" variant="secondary" onClick={() => setPreview(i)}>
+              Preview
+            </Button>
+          )}
+          {canManage && canEditIframe(i) && (
             <>
               <Button size="sm" variant="ghost" onClick={() => toggleActive(i)}>
                 {i.is_active ? 'Desativar' : 'Ativar'}
@@ -287,6 +358,19 @@ export function IframesPage() {
             placeholder="Ex.: Painel Operacional - Producao Diaria"
           />
 
+          {/* So ADMIN/DESENVOLVEDOR podem cadastrar aplicacoes externas; para o
+              GESTOR o campo some e o cadastro segue sendo sempre Power BI. */}
+          {hasFullAccess && (
+            <Select
+              label="Tipo"
+              value={form.type}
+              onChange={(e) => setForm({ ...form, type: e.target.value as IframeType })}
+            >
+              <option value="POWER_BI">Power BI</option>
+              <option value="APLICACAO">Aplicacao (sistema externo)</option>
+            </Select>
+          )}
+
           <Select
             label="Contrato"
             required
@@ -304,14 +388,14 @@ export function IframesPage() {
           {/* Campo de URL com validacao visual em tempo real. */}
           <div>
             <label className="label-base">
-              URL publica do Power BI <span className="text-rose-500">*</span>
+              {urlText.label} <span className="text-rose-500">*</span>
             </label>
             <div className="relative">
               <input
                 required
                 value={form.power_bi_url}
                 onChange={(e) => setForm({ ...form, power_bi_url: e.target.value })}
-                placeholder="https://app.powerbi.com/view?r=..."
+                placeholder={urlText.placeholder}
                 className={`input-base pr-10 font-mono text-xs ${
                   urlTouched
                     ? urlValid
@@ -335,17 +419,36 @@ export function IframesPage() {
               )}
             </div>
             {urlTouched && !urlValid ? (
-              <p className="mt-1 text-xs font-medium text-rose-600">
-                A URL deve comecar com https://app.powerbi.com/view ou
-                https://app.powerbi.com/reportEmbed
-              </p>
+              <p className="mt-1 text-xs font-medium text-rose-600">{urlText.error}</p>
             ) : (
-              <p className="mt-1 text-xs text-slate-500">
-                No Power BI: Arquivo &rarr; Inserir relatorio &rarr; Publicar na web (publico) e copie
-                o link do iframe.
-              </p>
+              <p className="mt-1 text-xs text-slate-500">{urlText.hint}</p>
             )}
+            {/* Conteudo misto: o navegador nao carrega http dentro de uma pagina https. */}
+            {form.type === 'APLICACAO' &&
+              urlValid &&
+              form.power_bi_url.trim().toLowerCase().startsWith('http:') && (
+                <p className="mt-1 text-xs font-medium text-amber-700">
+                  URL http: se o sistema for acessado por https, o navegador bloqueia a exibicao
+                  dentro do card e so funciona pelo botao &quot;Abrir em nova aba&quot;.
+                </p>
+              )}
           </div>
+
+          {/* Algumas aplicacoes nao podem ter o link exposto: desmarcado (padrao),
+              a tela Paineis nao mostra o botao "Abrir em nova aba". So aplicacoes. */}
+          {form.type === 'APLICACAO' && (
+            <div>
+              <Checkbox
+                label="Permitir abrir em nova aba"
+                checked={form.allow_new_tab}
+                onChange={(e) => setForm({ ...form, allow_new_tab: e.target.checked })}
+              />
+              <p className="mt-1 pl-6 text-xs text-slate-500">
+                Desmarque para aplicacoes que nao podem ter o link exposto: o botao some da tela
+                Paineis. O link continua visivel para quem inspecionar a pagina.
+              </p>
+            </div>
+          )}
 
           <Textarea
             label="Descricao"
@@ -371,7 +474,7 @@ export function IframesPage() {
         onClose={() => setPreview(null)}
         width="lg"
       >
-        {preview && (
+        {preview?.power_bi_url && (
           <iframe
             title={preview.title}
             src={preview.power_bi_url}
