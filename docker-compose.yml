@@ -1,6 +1,11 @@
 # ============================================================
-# Ambiente local completo: PostgreSQL + API + Frontend (nginx)
+# PostgreSQL + API + Frontend (nginx)
 #
+# Toda a configuracao vem do arquivo .env na raiz (copie o .env.example).
+# Variaveis obrigatorias sem valor no .env fazem o compose falhar na hora,
+# em vez de subir com uma senha padrao.
+#
+#   cp .env.example .env   # e preencha
 #   docker compose up -d --build
 #   docker compose exec powerbi_backend_homolog npm run seed   # so na primeira vez
 #
@@ -11,15 +16,15 @@ services:
     image: postgres:16-alpine
     container_name: powerbi_postgres
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: powerbi_manager
+      POSTGRES_USER: ${POSTGRES_USER:?defina POSTGRES_USER no .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+      POSTGRES_DB: ${POSTGRES_DB:?defina POSTGRES_DB no .env}
     ports:
-      - "5434:5432" # mesma porta do backend/.env.example, para rodar o backend fora do Docker se quiser
+      - "${POSTGRES_PORT:-5434}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d powerbi_manager"]
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -32,12 +37,13 @@ services:
       postgres_homolog:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgresql://postgres:postgres@postgres_homolog:5432/powerbi_manager?schema=public
-      JWT_SECRET: ${JWT_SECRET:-segredo-local-de-homologacao-troque-se-expor-na-rede}
-      JWT_EXPIRES_IN: 8h
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres_homolog:5432/${POSTGRES_DB}?schema=public
+      JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET no .env}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-8h}
       PORT: 3333
-      CORS_ORIGIN: http://localhost:8080
-      APP_PROXY_BASE: http://apps.localhost:3334
+      CORS_ORIGIN: ${CORS_ORIGIN:?defina CORS_ORIGIN no .env}
+      APP_PROXY_BASE: ${APP_PROXY_BASE:-}
+      AUDIT_LOG_RETENTION_DAYS: ${AUDIT_LOG_RETENTION_DAYS:-365}
     ports:
       - "3333:3333"
       - "3334:3334"

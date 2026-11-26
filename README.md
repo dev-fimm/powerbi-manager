@@ -505,6 +505,18 @@ Para conferir: abra um Painel com uma aplicação (checkbox desmarcada). O card 
 
 ## Docker
 
+### docker-compose.yml e o `.env`
+
+O `docker-compose.yml` não tem senha nem segredo escritos: tudo vem do arquivo **`.env` na raiz do projeto**, que não vai para o git. Copie o modelo e preencha (banco, `JWT_SECRET`, `CORS_ORIGIN`, `APP_PROXY_BASE`):
+
+```bash
+cp .env.example .env
+docker compose up -d --build
+docker compose exec powerbi_backend_homolog npm run seed   # só na primeira vez (cria o admin)
+```
+
+As variáveis obrigatórias sem valor (`POSTGRES_*`, `JWT_SECRET`, `CORS_ORIGIN`) fazem o compose falhar ao subir, em vez de usar uma senha padrão. `POSTGRES_USER`/`POSTGRES_PASSWORD`/`POSTGRES_DB` só valem na primeira criação do volume do banco; mudar depois não altera um banco existente. Senha com caracteres especiais (`@ : / ? # %`) precisa ir codificada na `DATABASE_URL` (`@` = `%40`).
+
 Os dois Dockerfiles são multi-stage e prontos para deploy. É necessário um PostgreSQL acessível.
 
 ```bash
