@@ -445,7 +445,9 @@ export function IframesPage() {
               />
               <p className="mt-1 pl-6 text-xs text-slate-500">
                 Desmarque para aplicacoes que nao podem ter o link exposto: o botao some da tela
-                Paineis. O link continua visivel para quem inspecionar a pagina.
+                Paineis e links que abrem pop-up sao bloqueados. Atencao: o Ctrl+clique em links
+                dentro do sistema ainda pode abrir uma aba no Chrome, e o endereco continua visivel
+                para quem inspecionar a pagina. Nao e protecao contra exposicao do link.
               </p>
             </div>
           )}
