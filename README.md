@@ -448,6 +448,49 @@ Além dos painéis do Power BI, a tela **Iframes** cadastra sistemas internos da
 
 ---
 
+### Configurar o proxy em produção
+
+O proxy roda no mesmo processo da API, em outra porta (`3334`). Para o navegador chegar nele são necessários 4 itens. Em desenvolvimento nada disso é preciso: `*.localhost` já resolve para a sua máquina.
+
+1. **Escolha um domínio só para as aplicações**, que não seja subdomínio do domínio do Gestor. Ex.: o Gestor em `gestor.empresa.com.br` e as aplicações em `apps.empresa.com.br`. Cada aplicação vira `<id>.apps.empresa.com.br`. Com o HSTS `includeSubDomains` do `nginx.conf` do front, um domínio dentro do Gestor ficaria preso ao HTTPS dele.
+2. **DNS:** um registro curinga apontando para o servidor (ou load balancer) que recebe o tráfego:
+   ```
+   *.apps.empresa.com.br   A   <IP do servidor>
+   ```
+   Em rede interna, crie o mesmo registro no DNS interno. O registro curinga, sem o registro do próprio `apps.empresa.com.br`, é suficiente.
+3. **Certificado HTTPS wildcard** para `*.apps.empresa.com.br` (Let's Encrypt com validação DNS-01, ou da CA da empresa). O HTTPS é obrigatório: o cookie de sessão do proxy é `Secure`, e fora do `localhost` o navegador só o aceita em HTTPS.
+4. **Proxy reverso na frente** (nginx, load balancer ou ingress) que termina o TLS desse domínio e repassa **mantendo o `Host`** e com suporte a WebSocket:
+   ```nginx
+   server {
+     listen 443 ssl;
+     server_name *.apps.empresa.com.br;
+     ssl_certificate     /etc/ssl/apps.empresa.com.br/fullchain.pem;
+     ssl_certificate_key /etc/ssl/apps.empresa.com.br/privkey.pem;
+
+     location / {
+       proxy_pass http://powerbi_backend:3334;
+       proxy_set_header Host $host;               # obrigatório: o id da aplicação vem do Host
+       proxy_http_version 1.1;
+       proxy_set_header Upgrade $http_upgrade;    # WebSocket
+       proxy_set_header Connection "upgrade";
+       proxy_read_timeout 300s;
+     }
+   }
+   ```
+
+Depois, no ambiente da API (`backend/.env` ou `docker-compose.yml`):
+
+```
+APP_PROXY_BASE="https://apps.empresa.com.br"
+CORS_ORIGIN="https://gestor.empresa.com.br"
+```
+
+- `APP_PROXY_BASE` é o endereço público, **sem** o id (a API monta `<id>.` na frente). Não use a porta se o proxy reverso atende na 443.
+- `CORS_ORIGIN` precisa ser exatamente o endereço do Gestor: ele vira o `frame-ancestors` das aplicações, e só esse endereço consegue embuti-las.
+- Se o Gestor e as aplicações forem acessados por **HTTPS**, o endereço real cadastrado (`http://...`) continua podendo ser `http`; o HTTPS exigido é só o do proxy.
+
+Para conferir: abra um Painel com uma aplicação (checkbox desmarcada). O card deve carregar, e o `src` do iframe deve apontar para `https://<id>.apps.empresa.com.br/...`. Dar Ctrl+clique num link dentro do app deve abrir uma aba com a mensagem "Esta aplicacao so pode ser aberta dentro do Gestor de Paineis". Se o card ficar em branco, veja o log da API (`[proxy]`) e o `Host` repassado pelo proxy reverso.
+
 ## Como obter a URL pública do Power BI
 
 1. Abra o relatório no **Power BI Service**.
